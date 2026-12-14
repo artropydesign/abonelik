@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Abonelik Takip</title>
+  <meta name="description" content="Aboneliklerinizi tek yerden takip edin: aylık/yıllık harcama, yaklaşan ödemeler, kategoriler.">
+  <meta name="theme-color" content="#14532d">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Abonelik">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app">
+    <aside class="nav" aria-label="Ana menü">
+      <div class="brand">
+        <img src="icons/icon.svg" alt="" width="32" height="32">
+        <span>Abonelik</span>
+      </div>
+      <nav class="tabs">
+        <button class="tab" data-view="dashboard" aria-current="page">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 13h8V3H3zm0 8h8v-6H3zm10 0h8V11h-8zm0-18v6h8V3z"/></svg>
+          <span>Özet</span>
+        </button>
+        <button class="tab" data-view="list">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v2H4zm0 5h16v2H4zm0 5h16v2H4z"/></svg>
+          <span>Abonelikler</span>
+        </button>
+        <button class="tab" data-view="calendar">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 2v2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-2V2h-2v2H9V2zM5 9h14v11H5z"/></svg>
+          <span>Takvim</span>
+        </button>
+        <button class="tab" data-view="settings">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.3 7.3 0 0 0-1.7-1L15 3h-4l-.4 2.9a7.3 7.3 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.3 7.3 0 0 0 1.7 1L11 21h4l.4-2.9a7.3 7.3 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z"/></svg>
+          <span>Ayarlar</span>
+        </button>
+      </nav>
+      <button class="btn btn-primary nav-add" data-action="add">+ Abonelik ekle</button>
+    </aside>
+
+    <main class="main">
+      <!-- ÖZET -->
+      <section class="view" id="view-dashboard">
+        <header class="view-head">
+          <div>
+            <p class="eyebrow" id="today-label"></p>
+            <h1>Özet</h1>
+          </div>
+        </header>
+        <div class="stats" id="stats"></div>
+        <div class="grid-2">
+          <article class="card">
+            <h2>Yaklaşan ödemeler</h2>
+            <ul class="upcoming" id="upcoming"></ul>
+          </article>
+          <article class="card">
+            <h2>Kategoriye göre aylık</h2>
+            <ul class="bars" id="categories"></ul>
+          </article>
+        </div>
+      </section>
+
+      <!-- LİSTE -->
+      <section class="view" id="view-list" hidden>
+        <header class="view-head">
+          <h1>Abonelikler</h1>
+        </header>
+        <div class="toolbar">
+          <input type="search" id="search" placeholder="Ara…" aria-label="Abonelik ara">
+          <select id="filter-category" aria-label="Kategori filtresi"></select>
+          <select id="filter-status" aria-label="Durum filtresi">
+            <option value="all">Tümü</option>
+            <option value="active" selected>Aktif</option>
+            <option value="paused">Durdurulmuş</option>
+          </select>
+          <select id="sort" aria-label="Sıralama">
+            <option value="next">Sonraki ödeme</option>
+            <option value="price-desc">Aylık tutar (yüksek→düşük)</option>
+            <option value="price-asc">Aylık tutar (düşük→yüksek)</option>
+            <option value="name">İsim</option>
+          </select>
+        </div>
+        <ul class="sub-list" id="sub-list"></ul>
+      </section>
+
+      <!-- TAKVİM -->
+      <section class="view" id="view-calendar" hidden>
+        <header class="view-head">
+          <h1 id="cal-title">Takvim</h1>
+          <div class="cal-nav">
+            <button class="btn btn-ghost" id="cal-prev" aria-label="Önceki ay">‹</button>
+            <button class="btn btn-ghost" id="cal-today">Bugün</button>
+            <button class="btn btn-ghost" id="cal-next" aria-label="Sonraki ay">›</button>
+          </div>
+        </header>
+        <div class="card cal-card">
+          <div class="cal-grid" id="cal-grid"></div>
+          <p class="cal-total" id="cal-total"></p>
+        </div>
+      </section>
+
+      <!-- AYARLAR -->
+      <section class="view" id="view-settings" hidden>
+        <header class="view-head"><h1>Ayarlar</h1></header>
+        <div class="card settings">
+          <label class="field">
+            <span>Varsayılan para birimi</span>
+            <select id="set-currency"></select>
+          </label>
+          <label class="field">
+            <span>“Yaklaşan” sayılacak gün sayısı</span>
+            <input type="number" id="set-days" min="1" max="90">
+          </label>
+          <label class="field">
+            <span>Tema</span>
+            <select id="set-theme">
+              <option value="system">Sistem</option>
+              <option value="light">Açık</option>
+              <option value="dark">Koyu</option>
+            </select>
+          </label>
+          <div class="field">
+            <span>Hatırlatıcı bildirimleri</span>
+            <button class="btn btn-ghost" id="set-notify">Bildirimlere izin ver</button>
+            <small class="muted">Uygulama açıldığında, yaklaşan ödemeler için bildirim gösterir.</small>
+          </div>
+        </div>
+        <div class="card settings">
+          <h2>Veri</h2>
+          <p class="muted">Verileriniz yalnızca bu cihazda saklanır. Başka cihaza taşımak için dışa aktarıp içe aktarın.</p>
+          <div class="row">
+            <button class="btn btn-ghost" id="export-json">JSON dışa aktar</button>
+            <button class="btn btn-ghost" id="export-csv">CSV dışa aktar</button>
+            <label class="btn btn-ghost">
+              İçe aktar
+              <input type="file" id="import-json" accept="application/json,.json" hidden>
+            </label>
+          </div>
+          <div class="row">
+            <button class="btn btn-ghost" id="load-demo">Örnek verileri yükle</button>
+            <button class="btn btn-danger" id="clear-all">Tümünü sil</button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <button class="fab" data-action="add" aria-label="Abonelik ekle">+</button>
+  </div>
+
+  <!-- FORM -->
+  <dialog id="sub-dialog" class="sheet">
+    <form id="sub-form" method="dialog">
+      <header class="sheet-head">
+        <h2 id="form-title">Yeni abonelik</h2>
+        <button type="button" class="icon-btn" data-close aria-label="Kapat">✕</button>
+      </header>
+      <div class="sheet-body">
+        <label class="field">
+          <span>Ad *</span>
+          <input name="name" required maxlength="60" placeholder="Örn. Netflix" list="name-suggest" autocomplete="off">
+          <datalist id="name-suggest"></datalist>
+        </label>
+        <div class="field-row">
+          <label class="field">
+            <span>Tutar *</span>
+            <input name="price" type="number" inputmode="decimal" step="0.01" min="0" required placeholder="0,00">
+          </label>
+          <label class="field field-sm">
+            <span>Para birimi</span>
+            <select name="currency"></select>
+          </label>
+        </div>
+        <div class="field-row">
+          <label class="field">
+            <span>Ödeme periyodu</span>
+            <select name="cycle">
+              <option value="weekly">Haftalık</option>
+              <option value="monthly" selected>Aylık</option>
+              <option value="quarterly">3 aylık</option>
+              <option value="semiannual">6 aylık</option>
+              <option value="yearly">Yıllık</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>İlk / son ödeme tarihi *</span>
+            <input name="startDate" type="date" required>
+          </label>
+        </div>
+        <div class="field-row">
+          <label class="field">
+            <span>Kategori</span>
+            <input name="category" list="cat-suggest" maxlength="30" placeholder="Eğlence">
+            <datalist id="cat-suggest"></datalist>
+          </label>
+          <label class="field">
+            <span>Ödeme yöntemi</span>
+            <input name="payment" maxlength="40" placeholder="Kredi kartı ••42">
+          </label>
+        </div>
+        <div class="field">
+          <span>Renk</span>
+          <div class="swatches" id="swatches"></div>
+        </div>
+        <label class="field">
+          <span>Not</span>
+          <textarea name="notes" rows="2" maxlength="300" placeholder="İptal linki, hesap e-postası…"></textarea>
+        </label>
+        <label class="check">
+          <input type="checkbox" name="active" checked>
+          <span>Aktif (toplamlara dahil et)</span>
+        </label>
+      </div>
+      <footer class="sheet-foot">
+        <button type="button" class="btn btn-danger" id="delete-btn" hidden>Sil</button>
+        <span class="spacer"></span>
+        <button type="button" class="btn btn-ghost" data-close>Vazgeç</button>
+        <button type="submit" class="btn btn-primary">Kaydet</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,46 @@
+# Abonelik Takip
+
+Aboneliklerinizi tek yerden yönetmenizi sağlayan, **web ve mobilde çalışan** responsive bir uygulama (PWA).
+Kurulum, derleme veya sunucu tarafı gerekmez; veriler yalnızca cihazınızda (`localStorage`) saklanır.
+
+## Özellikler
+
+- **Özet:** aylık / yıllık toplam, bu ay kalan ödeme, aktif abonelik sayısı
+- **Yaklaşan ödemeler** (30 gün) — ayarlanabilir gün eşiğinin altındakiler vurgulanır
+- **Kategoriye göre** aylık harcama dağılımı
+- **Abonelik listesi:** arama, kategori/durum filtresi, sıralama
+- **Takvim:** aylık görünümde ödeme günleri ve o ayın toplamı
+- Haftalık, aylık, 3 aylık, 6 aylık, yıllık periyotlar (ay sonu tarihleri doğru işlenir: 31 Ocak → 28 Şubat → 31 Mart)
+- Çoklu para birimi (TRY, USD, EUR, GBP) — toplamlar para birimine göre ayrı gösterilir
+- Aboneliği silmeden **durdurma** (toplamlara dahil edilmez)
+- Açık / koyu tema, tarayıcı **bildirimleri** ile hatırlatma (uygulama açıldığında, günde bir kez)
+- **JSON / CSV dışa aktarma**, JSON içe aktarma (cihazlar arası taşıma için)
+- **Ana ekrana eklenebilir** ve **çevrimdışı** çalışır (service worker)
+
+## Çalıştırma
+
+Herhangi bir statik sunucu yeterli:
+
+```bash
+python3 -m http.server 8000
+```
+
+Ardından `http://localhost:8000` adresini açın. Telefonda denemek için aynı ağdan bilgisayarın IP adresine bağlanın
+(service worker ve “ana ekrana ekle” için HTTPS veya `localhost` gerekir).
+
+## Yayınlama (GitHub Pages)
+
+Repo ayarlarında **Settings → Pages → Deploy from a branch** seçip bu dalı ve kök klasörü (`/`) seçmeniz yeterli.
+Tüm yollar göreli olduğu için alt dizinde de çalışır.
+
+Mobilde: sayfayı açın → iOS Safari'de **Paylaş → Ana Ekrana Ekle**, Android Chrome'da **Uygulamayı yükle**.
+
+## Dosyalar
+
+| Dosya | Açıklama |
+|---|---|
+| `index.html` | Arayüz iskeleti |
+| `styles.css` | Responsive stiller (mobil: alt menü + FAB, masaüstü: yan menü) |
+| `app.js` | Uygulama mantığı (durum, tarih hesapları, görünümler) |
+| `sw.js` | Çevrimdışı önbellek; dosyaları değiştirince `CACHE` sürümünü artırın |
+| `manifest.webmanifest`, `icons/` | PWA tanımı ve ikonlar |
