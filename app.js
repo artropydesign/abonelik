@@ -28,6 +28,7 @@
   /* ---------------- State ---------------- */
   const defaultState = () => ({
     subs: [],
+    cards: [],
     settings: { currency: 'TRY', days: 7, theme: 'system', lastNotified: '' },
   });
 
@@ -35,7 +36,11 @@
     try {
       const raw = JSON.parse(localStorage.getItem(STORAGE_KEY));
       if (raw && Array.isArray(raw.subs)) {
-        return { subs: raw.subs.map(normalizeSub).filter(Boolean), settings: { ...defaultState().settings, ...raw.settings } };
+        return {
+          subs: raw.subs.map(normalizeSub).filter(Boolean),
+          cards: (Array.isArray(raw.cards) ? raw.cards : []).map(normalizeCard).filter(Boolean),
+          settings: { ...defaultState().settings, ...raw.settings },
+        };
       }
     } catch (_) { /* bozuk veri: sıfırdan başla */ }
     return defaultState();
@@ -54,11 +59,30 @@
       cycle: CYCLES[s.cycle] ? s.cycle : 'monthly',
       startDate: /^\d{4}-\d{2}-\d{2}$/.test(s.startDate) ? s.startDate : toISO(today()),
       category: String(s.category || 'Diğer').slice(0, 30),
-      payment: String(s.payment || '').slice(0, 40),
+      payment: String(s.payment || '').slice(0, 40), // eski sürümden kalan serbest metin
+      cardId: s.cardId ? String(s.cardId) : '',
+      email: String(s.email || '').trim().slice(0, 120),
+      trial: !!s.trial && /^\d{4}-\d{2}-\d{2}$/.test(s.trialEnd),
+      trialEnd: /^\d{4}-\d{2}-\d{2}$/.test(s.trialEnd) ? s.trialEnd : '',
       color: /^#[0-9a-f]{6}$/i.test(s.color) ? s.color : COLORS[0],
       notes: String(s.notes || '').slice(0, 300),
       active: s.active !== false,
       createdAt: s.createdAt || new Date().toISOString(),
+    };
+  }
+
+  const CARD_BRANDS = ['Visa', 'Mastercard', 'Troy', 'American Express', 'Banka kartı', 'Diğer'];
+  function normalizeCard(c) {
+    if (!c || typeof c !== 'object' || !c.name) return null;
+    const last4 = String(c.last4 || '').replace(/\D/g, '');
+    return {
+      id: String(c.id || uid()),
+      name: String(c.name).slice(0, 40),
+      last4: last4.length === 4 ? last4 : '',
+      brand: CARD_BRANDS.includes(c.brand) ? c.brand : 'Diğer',
+      bank: String(c.bank || '').slice(0, 40),
+      expiry: /^(0[1-9]|1[0-2])\/\d{2}$/.test(c.expiry) ? c.expiry : '',
+      color: /^#[0-9a-f]{6}$/i.test(c.color) ? c.color : COLORS[1],
     };
   }
 
@@ -142,6 +166,27 @@
     if (n === 1) return 'Yarın';
     return `${n} gün sonra`;
   }
+  const cardById = (id) => state.cards.find((c) => c.id === id);
+  const cardLabel = (c) => `${c.name}${c.last4 ? ` ••${c.last4}` : ''}`;
+  /** Kartın son geçerli günü (AA/YY → ayın son günü). */
+  const cardExpiryDate = (c) => {
+    if (!c?.expiry) return null;
+    const [mm, yy] = c.expiry.split('/').map(Number);
+    return new Date(2000 + yy, mm, 0);
+  };
+  /** Devam eden deneme: {end, n: kalan gün}; deneme yok/bitmişse null. */
+  function trialInfo(s, t = today()) {
+    if (!s.trial || !s.trialEnd) return null;
+    const end = parseISO(s.trialEnd);
+    const n = daysBetween(t, end);
+    return n >= 0 ? { end, n } : null;
+  }
+  const trialText = (n) => (n === 0 ? 'Deneme bugün bitiyor' : n === 1 ? 'Deneme yarın bitiyor' : `Denemenin bitmesine ${n} gün`);
+  /** Aboneliğin ödeme yöntemi etiketi (kayıtlı kart veya eski serbest metin). */
+  const payLabel = (s) => { const c = cardById(s.cardId); return c ? cardLabel(c) : s.payment; };
+  /** Kart, bir sonraki ödemeden önce sona eriyor mu? */
+  const cardExpiresBefore = (s, d) => { const e = cardExpiryDate(cardById(s.cardId)); return !!e && e < d; };
+
   const activeSubs = () => state.subs.filter((s) => s.active);
   const categories = () => [...new Set([...DEFAULT_CATEGORIES, ...state.subs.map((s) => s.category)])];
   const initial = (name) => esc((name.trim()[0] || '?').toLocaleUpperCase('tr-TR'));
@@ -156,7 +201,7 @@
   }
 
   /* ---------------- Views ---------------- */
-  const VIEWS = ['dashboard', 'list', 'calendar', 'settings'];
+  const VIEWS = ['dashboard', 'list', 'calendar', 'cards', 'settings'];
   function currentView() {
     const v = location.hash.slice(1);
     return VIEWS.includes(v) ? v : 'dashboard';
@@ -174,6 +219,7 @@
     if (v === 'dashboard') renderDashboard();
     if (v === 'list') renderList();
     if (v === 'calendar') renderCalendar();
+    if (v === 'cards') renderCards();
     if (v === 'settings') renderSettings();
   }
 
@@ -198,6 +244,15 @@
       ['Aktif abonelik', `${subs.length}<small>${state.subs.length - subs.length} durdurulmuş</small>`],
     ].map(([l, v, cls = '']) => `<div class="card stat ${cls}"><div class="stat-label">${l}</div><div class="stat-value">${v}</div></div>`).join('');
 
+    // Deneme sürümleri
+    const trials = subs.map((s) => ({ s, tr: trialInfo(s, t) })).filter((x) => x.tr).sort((a, b) => a.tr.end - b.tr.end);
+    $('#trials-card').hidden = !trials.length;
+    $('#trials').innerHTML = trials.map(({ s, tr }) => `<li data-edit="${esc(s.id)}">
+        <div class="date-chip trial"><b>${tr.end.getDate()}</b><span>${monShort.format(tr.end)}</span></div>
+        <div><div class="u-name">${esc(s.name)}</div><div class="u-meta">${trialText(tr.n)} · sonra ${money(s.price, s.currency)} / ${CYCLES[s.cycle].short}</div></div>
+        <div><span class="pill trial">Deneme</span></div>
+      </li>`).join('');
+
     // Yaklaşan (30 gün)
     const horizon = new Date(t.getFullYear(), t.getMonth(), t.getDate() + 30);
     const upcoming = subs
@@ -212,7 +267,7 @@
           const n = daysBetween(t, d);
           return `<li data-edit="${esc(s.id)}">
             <div class="date-chip ${n <= state.settings.days ? 'soon' : ''}"><b>${d.getDate()}</b><span>${monShort.format(d)}</span></div>
-            <div><div class="u-name">${esc(s.name)}</div><div class="u-meta">${relDays(n)} · ${esc(s.category)}</div></div>
+            <div><div class="u-name">${esc(s.name)}</div><div class="u-meta">${relDays(n)} · ${esc(payLabel(s) || s.category)}${cardExpiresBefore(s, d) ? ' · <span class="pill danger">Kartın süresi dolmuş</span>' : ''}</div></div>
             <div class="u-price">${money(s.price, s.currency)}</div>
           </li>`;
         }).join('');
@@ -245,9 +300,9 @@
     const t = today();
 
     let list = state.subs.filter((s) =>
-      (status === 'all' || (status === 'active') === s.active) &&
+      (status === 'all' || (status === 'trial' ? !!trialInfo(s, t) : (status === 'active') === s.active)) &&
       (catSel.value === 'all' || s.category === catSel.value) &&
-      (!q || `${s.name} ${s.category} ${s.notes} ${s.payment}`.toLocaleLowerCase('tr-TR').includes(q)));
+      (!q || `${s.name} ${s.category} ${s.notes} ${payLabel(s)} ${s.email}`.toLocaleLowerCase('tr-TR').includes(q)));
 
     const withNext = list.map((s) => ({ s, d: nextDue(s, t) }));
     const sorters = {
@@ -266,11 +321,15 @@
           const n = daysBetween(t, d);
           const soon = s.active && n <= state.settings.days;
           const c = CYCLES[s.cycle];
+          const tr = trialInfo(s, t);
+          const pay = payLabel(s);
+          const expired = s.active && cardExpiresBefore(s, d);
           return `<li><button class="sub ${s.active ? '' : 'paused'}" data-edit="${esc(s.id)}">
             <span class="avatar" style="background:${s.color}">${initial(s.name)}</span>
             <span>
-              <span class="sub-name">${esc(s.name)}${s.active ? '' : '<span class="pill">Durduruldu</span>'}${soon ? `<span class="pill warn">${relDays(n)}</span>` : ''}</span>
-              <span class="sub-meta">${esc(s.category)} · ${s.active ? `Sonraki: ${dateFmt.format(d)}` : c.label}${s.payment ? ` · ${esc(s.payment)}` : ''}</span>
+              <span class="sub-name">${esc(s.name)}${s.active ? '' : '<span class="pill">Durduruldu</span>'}${tr ? `<span class="pill trial">Deneme · ${tr.n === 0 ? 'bugün bitiyor' : `${tr.n} gün`}</span>` : ''}${soon && !tr ? `<span class="pill warn">${relDays(n)}</span>` : ''}${expired ? '<span class="pill danger">Kartın süresi dolmuş</span>' : ''}</span>
+              <span class="sub-meta">${esc(s.category)} · ${s.active ? `${tr ? 'İlk ödeme' : 'Sonraki'}: ${dateFmt.format(d)}` : c.label}${pay ? ` · ${esc(pay)}` : ''}</span>
+              ${s.email ? `<span class="sub-meta sub-email">${esc(s.email)}</span>` : ''}
             </span>
             <span class="sub-price">${money(s.price, s.currency)}<small>/ ${c.short}${s.cycle !== 'monthly' ? ` · ${money(monthlyOf(s), s.currency)}/ay` : ''}</small></span>
           </button></li>`;
@@ -312,6 +371,129 @@
     $('#cal-total').textContent = `Bu ayki ödemeler: ${moneyMulti(totals)}`;
   }
 
+  /* ---- Cards ---- */
+  function payCardHTML(c, extra = '') {
+    const exp = cardExpiryDate(c);
+    const t = today();
+    const warn = exp && exp < t ? 'Süresi dolmuş' : exp && daysBetween(t, exp) <= 60 ? 'Süresi yaklaşıyor' : '';
+    return `<div class="pc-top">
+        <div><div class="pc-name">${esc(c.name || 'Kart adı')}</div>${c.bank ? `<div class="pc-bank">${esc(c.bank)}</div>` : ''}</div>
+        <span class="pc-brand" lang="en">${esc(c.brand)}</span>
+      </div>
+      <div class="pc-num">•••• •••• •••• ${c.last4 ? esc(c.last4) : '••••'}</div>
+      <div class="pc-bottom">
+        <div>${extra}</div>
+        <div style="text-align:right">${warn ? `<span class="pc-warn">${warn}</span>` : ''}${c.expiry ? `<b>${esc(c.expiry)}</b>` : ''}</div>
+      </div>`;
+  }
+  function renderCards() {
+    if (!state.cards.length) {
+      $('#card-list').innerHTML = `<li class="empty" style="grid-column:1/-1"><p>Henüz kart kaydetmediniz. Kartlarınızı ekleyin, abonelikleri hangi karttan ödediğinizi takip edin.</p><button class="btn btn-primary" data-action="add-card">+ Kart ekle</button></li>`;
+      return;
+    }
+    $('#card-list').innerHTML = state.cards.map((c) => {
+      const subs = state.subs.filter((s) => s.cardId === c.id);
+      const act = subs.filter((s) => s.active);
+      const total = moneyMulti(sumBy(act, monthlyOf));
+      return `<li>
+        <button class="pay-card" style="background:linear-gradient(135deg, ${c.color}, color-mix(in srgb, ${c.color} 60%, #000))" data-edit-card="${esc(c.id)}">
+          ${payCardHTML(c, `<span>${act.length} aktif abonelik</span><b>${total}/ay</b>`)}
+        </button>
+        <p class="card-subs">${subs.length ? subs.map((s) => esc(s.name)).join(', ') : 'Bu karta bağlı abonelik yok.'}</p>
+      </li>`;
+    }).join('') + (() => {
+      const none = state.subs.filter((s) => !cardById(s.cardId)).length;
+      return none ? `<li class="muted" style="grid-column:1/-1;font-size:.85rem">${none} abonelik herhangi bir karta bağlı değil.</li>` : '';
+    })();
+  }
+
+  const cardDialog = $('#card-dialog');
+  const cardForm = $('#card-form');
+  let editingCardId = null;
+  let cardColor = COLORS[1];
+  let cardReturnToSub = false;
+  let cardSaved = false;
+
+  function renderCardSwatches() {
+    $('#card-swatches').innerHTML = COLORS.map((c) =>
+      `<button type="button" class="swatch" role="radio" aria-label="Renk ${c}" aria-checked="${c === cardColor}" style="background:${c}" data-color="${c}"></button>`).join('');
+  }
+  function cardFromForm() {
+    const f = cardForm.elements;
+    return { name: f.name.value.trim(), last4: f.last4.value, brand: f.brand.value, bank: f.bank.value.trim(), expiry: f.expiry.value, color: cardColor };
+  }
+  function renderCardPreview() {
+    const c = cardFromForm();
+    c.last4 = /^\d{4}$/.test(c.last4) ? c.last4 : '';
+    c.expiry = /^(0[1-9]|1[0-2])\/\d{2}$/.test(c.expiry) ? c.expiry : '';
+    $('#card-preview').innerHTML = `<div class="pay-card" style="background:linear-gradient(135deg, ${c.color}, color-mix(in srgb, ${c.color} 60%, #000))">${payCardHTML(c)}</div>`;
+  }
+  function openCardForm(id = null, returnToSub = false) {
+    editingCardId = id;
+    cardReturnToSub = returnToSub;
+    cardSaved = false;
+    const c = id ? cardById(id) : null;
+    cardForm.reset();
+    $('#card-form-title').textContent = c ? 'Kartı düzenle' : 'Yeni kart';
+    $('#card-delete-btn').hidden = !c;
+    const f = cardForm.elements;
+    f.name.value = c?.name ?? '';
+    f.last4.value = c?.last4 ?? '';
+    f.brand.value = c?.brand ?? 'Visa';
+    f.bank.value = c?.bank ?? '';
+    f.expiry.value = c?.expiry ?? '';
+    cardColor = c?.color ?? COLORS[(state.cards.length + 1) % COLORS.length];
+    renderCardSwatches();
+    renderCardPreview();
+    cardDialog.showModal();
+    if (matchMedia('(pointer: fine)').matches) f.name.focus();
+  }
+  cardForm.addEventListener('input', (e) => {
+    if (e.target.name === 'last4') e.target.value = e.target.value.replace(/\D/g, '').slice(-4); // tam numara yapıştırılırsa yalnızca son 4 hane kalır
+    if (e.target.name === 'expiry') {
+      const d = e.target.value.replace(/\D/g, '').slice(0, 4);
+      e.target.value = d.length > 2 ? `${d.slice(0, 2)}/${d.slice(2)}` : d;
+    }
+    renderCardPreview();
+  });
+  $('#card-swatches').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-color]');
+    if (!b) return;
+    cardColor = b.dataset.color;
+    renderCardSwatches();
+    renderCardPreview();
+  });
+  cardForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (!cardForm.reportValidity()) return;
+    const data = normalizeCard({ ...cardFromForm(), id: editingCardId || uid() });
+    if (editingCardId) state.cards = state.cards.map((x) => (x.id === editingCardId ? data : x));
+    else state.cards.push(data);
+    save();
+    cardSaved = true;
+    cardDialog.close();
+    if (cardReturnToSub) { fillCardSelect(data.id); }
+    render();
+    toast(editingCardId ? 'Kart güncellendi' : `${data.name} kaydedildi`);
+  });
+  cardDialog.addEventListener('close', () => {
+    // Abonelik formundan "yeni kart" seçilip vazgeçildiyse önceki seçime dön
+    if (cardReturnToSub && !cardSaved) fillCardSelect(prevCardValue);
+    cardReturnToSub = false;
+  });
+  $('#card-delete-btn').addEventListener('click', () => {
+    const c = cardById(editingCardId);
+    if (!c) return;
+    const used = state.subs.filter((s) => s.cardId === c.id).length;
+    if (!confirm(`“${c.name}” silinsin mi?${used ? `\n\n${used} abonelikten bu kart kaldırılacak (abonelikler silinmez).` : ''}`)) return;
+    state.cards = state.cards.filter((x) => x.id !== c.id);
+    state.subs.forEach((s) => { if (s.cardId === c.id) s.cardId = ''; });
+    save();
+    cardDialog.close();
+    render();
+    toast(`${c.name} silindi`);
+  });
+
   /* ---- Settings ---- */
   function renderSettings() {
     const st = state.settings;
@@ -342,6 +524,35 @@
       `<button type="button" class="swatch" role="radio" aria-label="Renk ${c}" aria-checked="${c === chosenColor}" style="background:${c}" data-color="${c}"></button>`).join('');
   }
 
+  let prevCardValue = '';
+  function fillCardSelect(selected = '') {
+    const sel = form.elements.cardId;
+    sel.innerHTML = `<option value="">— Kart seçilmedi —</option>` +
+      state.cards.map((c) => `<option value="${esc(c.id)}">${esc(cardLabel(c))}</option>`).join('') +
+      `<option value="__new">+ Yeni kart ekle…</option>`;
+    sel.value = cardById(selected) ? selected : '';
+    prevCardValue = sel.value;
+  }
+  form.elements.cardId.addEventListener('change', (e) => {
+    if (e.target.value === '__new') openCardForm(null, true);
+    else prevCardValue = e.target.value;
+  });
+  function syncTrial() {
+    const on = form.elements.trial.checked;
+    $('#trial-end-field').hidden = !on;
+    form.elements.trialEnd.required = on;
+  }
+  form.elements.trial.addEventListener('change', () => {
+    syncTrial();
+    if (form.elements.trial.checked && !form.elements.trialEnd.value) {
+      const t = today();
+      form.elements.trialEnd.value = toISO(new Date(t.getFullYear(), t.getMonth(), t.getDate() + 30));
+      form.elements.startDate.value = form.elements.trialEnd.value;
+    }
+  });
+  // Deneme bitince ilk ücretli ödeme alınır: başlangıç tarihini buna eşitle
+  form.elements.trialEnd.addEventListener('change', (e) => { if (e.target.value) form.elements.startDate.value = e.target.value; });
+
   function openForm(id = null) {
     editingId = id;
     const s = id ? state.subs.find((x) => x.id === id) : null;
@@ -357,7 +568,12 @@
     f.cycle.value = s?.cycle ?? 'monthly';
     f.startDate.value = s?.startDate ?? toISO(today());
     f.category.value = s?.category ?? '';
-    f.payment.value = s?.payment ?? '';
+    fillCardSelect(s?.cardId ?? (state.cards.length === 1 ? state.cards[0].id : ''));
+    f.email.value = s?.email ?? '';
+    $('#email-suggest').innerHTML = [...new Set(state.subs.map((x) => x.email).filter(Boolean))].map((m) => `<option value="${esc(m)}">`).join('');
+    f.trial.checked = !!s?.trial;
+    f.trialEnd.value = s?.trialEnd ?? '';
+    syncTrial();
     f.notes.value = s?.notes ?? '';
     f.active.checked = s ? s.active : true;
     chosenColor = s?.color ?? COLORS[state.subs.length % COLORS.length];
@@ -370,7 +586,7 @@
     e.preventDefault();
     const f = form.elements;
     const price = parseFloat(String(f.price.value).replace(',', '.'));
-    if (!f.name.value.trim() || !Number.isFinite(price) || price < 0 || !f.startDate.value) {
+    if (!form.checkValidity() || !f.name.value.trim() || !Number.isFinite(price) || price < 0 || !f.startDate.value) {
       form.reportValidity();
       return;
     }
@@ -382,7 +598,11 @@
       cycle: f.cycle.value,
       startDate: f.startDate.value,
       category: f.category.value.trim() || 'Diğer',
-      payment: f.payment.value.trim(),
+      payment: editingId ? state.subs.find((x) => x.id === editingId)?.payment : '',
+      cardId: f.cardId.value === '__new' ? '' : f.cardId.value,
+      email: f.email.value.trim(),
+      trial: f.trial.checked,
+      trialEnd: f.trial.checked ? f.trialEnd.value : '',
       color: chosenColor,
       notes: f.notes.value.trim(),
       active: f.active.checked,
@@ -419,13 +639,18 @@
     chosenColor = b.dataset.color;
     renderSwatches();
   });
-  $$('[data-close]', dialog).forEach((b) => b.addEventListener('click', () => dialog.close()));
-  dialog.addEventListener('click', (e) => { if (e.target === dialog) dialog.close(); }); // arka plana tıklama
+  for (const d of [dialog, cardDialog]) {
+    $$('[data-close]', d).forEach((b) => b.addEventListener('click', () => d.close()));
+    d.addEventListener('click', (e) => { if (e.target === d) d.close(); }); // arka plana tıklama
+  }
 
   /* ---------------- Global events ---------------- */
   document.addEventListener('click', (e) => {
     const add = e.target.closest('[data-action="add"]');
     if (add) return openForm();
+    if (e.target.closest('[data-action="add-card"]')) return openCardForm();
+    const ec = e.target.closest('[data-edit-card]');
+    if (ec) return openCardForm(ec.dataset.editCard);
     const ed = e.target.closest('[data-edit]');
     if (ed) return openForm(ed.dataset.edit);
     const tab = e.target.closest('.tab');
@@ -464,12 +689,12 @@
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }
   $('#export-json').addEventListener('click', () => {
-    download(`abonelikler-${toISO(today())}.json`, JSON.stringify({ version: 1, exportedAt: new Date().toISOString(), subs: state.subs }, null, 2), 'application/json');
+    download(`abonelikler-${toISO(today())}.json`, JSON.stringify({ version: 2, exportedAt: new Date().toISOString(), subs: state.subs, cards: state.cards }, null, 2), 'application/json');
   });
   $('#export-csv').addEventListener('click', () => {
     const q = (v) => `"${String(v).replace(/"/g, '""')}"`;
-    const head = ['Ad', 'Tutar', 'Para birimi', 'Periyot', 'Aylık karşılık', 'Sonraki ödeme', 'Kategori', 'Ödeme yöntemi', 'Durum', 'Not'];
-    const rows = state.subs.map((s) => [s.name, s.price.toFixed(2), s.currency, CYCLES[s.cycle].label, monthlyOf(s).toFixed(2), toISO(nextDue(s)), s.category, s.payment, s.active ? 'Aktif' : 'Durduruldu', s.notes].map(q).join(';'));
+    const head = ['Ad', 'Tutar', 'Para birimi', 'Periyot', 'Aylık karşılık', 'Sonraki ödeme', 'Kategori', 'Ödeme kartı', 'E-posta', 'Deneme bitiş', 'Durum', 'Not'];
+    const rows = state.subs.map((s) => [s.name, s.price.toFixed(2), s.currency, CYCLES[s.cycle].label, monthlyOf(s).toFixed(2), toISO(nextDue(s)), s.category, payLabel(s), s.email, s.trial ? s.trialEnd : '', s.active ? 'Aktif' : 'Durduruldu', s.notes].map(q).join(';'));
     download(`abonelikler-${toISO(today())}.csv`, '﻿' + [head.map(q).join(';'), ...rows].join('\r\n'), 'text/csv');
   });
   $('#import-json').addEventListener('change', async (e) => {
@@ -479,10 +704,13 @@
     try {
       const data = JSON.parse(await file.text());
       const incoming = (Array.isArray(data) ? data : data.subs || []).map(normalizeSub).filter(Boolean);
-      if (!incoming.length) throw new Error('empty');
+      const inCards = (Array.isArray(data.cards) ? data.cards : []).map(normalizeCard).filter(Boolean);
+      if (!incoming.length && !inCards.length) throw new Error('empty');
       const replace = state.subs.length && confirm(`${incoming.length} abonelik bulundu.\n\nTamam: mevcut verilerin yerine geçsin\nİptal: mevcutlara eklensin`);
-      if (replace) state.subs = incoming;
+      if (replace) { state.subs = incoming; state.cards = inCards; }
       else {
+        const cardIds = new Set(state.cards.map((c) => c.id));
+        state.cards.push(...inCards.filter((c) => !cardIds.has(c.id)));
         const ids = new Set(state.subs.map((s) => s.id));
         state.subs.push(...incoming.map((s) => (ids.has(s.id) ? { ...s, id: uid() } : s)));
       }
@@ -496,6 +724,9 @@
     if (state.subs.length && !confirm('Örnek veriler mevcut aboneliklerinize eklensin mi?')) return;
     const t = today();
     const day = (n) => toISO(new Date(t.getFullYear(), t.getMonth(), t.getDate() + n));
+    const cardA = normalizeCard({ name: 'Maaş kartı', last4: '4821', brand: 'Visa', bank: 'Örnek Bank', expiry: '09/28', color: COLORS[1] });
+    const cardB = normalizeCard({ name: 'İş kartı', last4: '1907', brand: 'Mastercard', bank: 'Deneme Bankası', expiry: '01/27', color: COLORS[9] });
+    state.cards.push(cardA, cardB);
     const demo = [
       ['Netflix', 229.99, 'TRY', 'monthly', day(-27), 'Eğlence', COLORS[4]],
       ['Spotify', 99, 'TRY', 'monthly', day(-12), 'Müzik', COLORS[0]],
@@ -505,16 +736,18 @@
       ['Microsoft 365', 1199, 'TRY', 'yearly', day(-300), 'Yazılım', COLORS[1]],
       ['Spor salonu', 4500, 'TRY', 'quarterly', day(-60), 'Spor', COLORS[7]],
       ['Xbox Game Pass', 349, 'TRY', 'monthly', day(-40), 'Oyun', COLORS[0], false],
+      ['Disney+', 134.99, 'TRY', 'monthly', day(5), 'Eğlence', COLORS[2], true, { trial: true, trialEnd: day(5) }],
     ];
-    state.subs.push(...demo.map(([name, price, currency, cycle, startDate, category, color, active]) =>
-      normalizeSub({ name, price, currency, cycle, startDate, category, color, active })));
+    const cardFor = { 'Claude Pro': cardB.id, 'Microsoft 365': cardB.id };
+    state.subs.push(...demo.map(([name, price, currency, cycle, startDate, category, color, active, extra = {}]) =>
+      normalizeSub({ name, price, currency, cycle, startDate, category, color, active, cardId: cardFor[name] || cardA.id, email: 'ornek@mail.com', ...extra })));
     save(); toast('Örnek veriler yüklendi');
     location.hash = 'dashboard'; render();
   });
   $('#clear-all').addEventListener('click', () => {
-    if (!state.subs.length) return toast('Silinecek veri yok');
-    if (!confirm('Tüm abonelikler kalıcı olarak silinsin mi? Bu işlem geri alınamaz.')) return;
-    state.subs = []; save(); render(); toast('Tüm veriler silindi');
+    if (!state.subs.length && !state.cards.length) return toast('Silinecek veri yok');
+    if (!confirm('Tüm abonelikler ve kayıtlı kartlar kalıcı olarak silinsin mi? Bu işlem geri alınamaz.')) return;
+    state.subs = []; state.cards = []; save(); render(); toast('Tüm veriler silindi');
   });
 
   /* ---------------- Notifications ---------------- */
@@ -527,9 +760,14 @@
       .map((s) => ({ s, n: daysBetween(t, nextDue(s, t)) }))
       .filter((x) => x.n <= state.settings.days)
       .sort((a, b) => a.n - b.n);
-    if (!due.length) return;
-    const body = due.slice(0, 5).map(({ s, n }) => `${s.name}: ${money(s.price, s.currency)} — ${relDays(n).toLocaleLowerCase('tr-TR')}`).join('\n');
-    const title = due.length === 1 ? 'Yaklaşan ödeme' : `${due.length} yaklaşan ödeme`;
+    const trials = activeSubs().map((s) => ({ s, tr: trialInfo(s, t) })).filter((x) => x.tr && x.tr.n <= state.settings.days);
+    if (!due.length && !trials.length) return;
+    const lines = [
+      ...trials.map(({ s, tr }) => `${s.name}: ${trialText(tr.n).toLocaleLowerCase('tr-TR')}`),
+      ...due.filter(({ s }) => !trialInfo(s, t)).map(({ s, n }) => `${s.name}: ${money(s.price, s.currency)} — ${relDays(n).toLocaleLowerCase('tr-TR')}`),
+    ];
+    const body = lines.slice(0, 6).join('\n');
+    const title = trials.length && !due.length ? 'Deneme sürümü bitiyor' : `${lines.length} hatırlatma`;
     try {
       const reg = await navigator.serviceWorker?.getRegistration();
       if (reg) await reg.showNotification(title, { body, icon: 'icons/icon-192.png', tag: 'upcoming' });
@@ -551,5 +789,5 @@
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { render(); notifyUpcoming(); } });
 
   // Test/geliştirme için iç fonksiyonları dışa aç
-  window.__abonelik = { addCycles, nextDue, occurrences, parseISO, toISO, monthlyOf };
+  window.__abonelik = { addCycles, nextDue, occurrences, parseISO, toISO, monthlyOf, trialInfo, cardExpiryDate };
 })();

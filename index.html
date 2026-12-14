@@ -34,6 +34,10 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 2v2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-2V2h-2v2H9V2zM5 9h14v11H5z"/></svg>
           <span>Takvim</span>
         </button>
+        <button class="tab" data-view="cards">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2zm0 14H4v-6h16zm0-10H4V6h16z"/></svg>
+          <span>Kartlar</span>
+        </button>
         <button class="tab" data-view="settings">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.3 7.3 0 0 0-1.7-1L15 3h-4l-.4 2.9a7.3 7.3 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.3 7.3 0 0 0 1.7 1L11 21h4l.4-2.9a7.3 7.3 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z"/></svg>
           <span>Ayarlar</span>
@@ -52,6 +56,10 @@
           </div>
         </header>
         <div class="stats" id="stats"></div>
+        <article class="card trials" id="trials-card" hidden>
+          <h2>Deneme sürümleri</h2>
+          <ul class="upcoming" id="trials"></ul>
+        </article>
         <div class="grid-2">
           <article class="card">
             <h2>Yaklaşan ödemeler</h2>
@@ -76,6 +84,7 @@
             <option value="all">Tümü</option>
             <option value="active" selected>Aktif</option>
             <option value="paused">Durdurulmuş</option>
+            <option value="trial">Deneme sürümü</option>
           </select>
           <select id="sort" aria-label="Sıralama">
             <option value="next">Sonraki ödeme</option>
@@ -101,6 +110,18 @@
           <div class="cal-grid" id="cal-grid"></div>
           <p class="cal-total" id="cal-total"></p>
         </div>
+      </section>
+
+      <!-- KARTLAR -->
+      <section class="view" id="view-cards" hidden>
+        <header class="view-head">
+          <div>
+            <h1>Kartlar</h1>
+            <p class="muted view-sub">Yalnızca takma ad ve son 4 hane saklanır; tam kart numarası ve CVV istenmez.</p>
+          </div>
+          <button class="btn btn-primary" data-action="add-card">+ Kart ekle</button>
+        </header>
+        <ul class="card-list" id="card-list"></ul>
       </section>
 
       <!-- AYARLAR -->
@@ -197,8 +218,24 @@
             <datalist id="cat-suggest"></datalist>
           </label>
           <label class="field">
-            <span>Ödeme yöntemi</span>
-            <input name="payment" maxlength="40" placeholder="Kredi kartı ••42">
+            <span>Ödeme kartı</span>
+            <select name="cardId"></select>
+          </label>
+        </div>
+        <label class="field">
+          <span>Hesap e-postası</span>
+          <input name="email" type="email" inputmode="email" autocomplete="email" maxlength="120" placeholder="ornek@mail.com" list="email-suggest">
+          <datalist id="email-suggest"></datalist>
+        </label>
+        <div class="trial-box">
+          <label class="check">
+            <input type="checkbox" name="trial">
+            <span>Deneme sürümü (ücretsiz deneme)</span>
+          </label>
+          <label class="field" id="trial-end-field" hidden>
+            <span>Deneme bitiş tarihi *</span>
+            <input name="trialEnd" type="date">
+            <small class="muted">İlk ücretli ödeme genelde bu tarihte alınır; iptal etmek istiyorsanız öncesinde yapın.</small>
           </label>
         </div>
         <div class="field">
@@ -216,6 +253,59 @@
       </div>
       <footer class="sheet-foot">
         <button type="button" class="btn btn-danger" id="delete-btn" hidden>Sil</button>
+        <span class="spacer"></span>
+        <button type="button" class="btn btn-ghost" data-close>Vazgeç</button>
+        <button type="submit" class="btn btn-primary">Kaydet</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <dialog id="card-dialog" class="sheet">
+    <form id="card-form" method="dialog">
+      <header class="sheet-head">
+        <h2 id="card-form-title">Yeni kart</h2>
+        <button type="button" class="icon-btn" data-close aria-label="Kapat">✕</button>
+      </header>
+      <div class="sheet-body">
+        <div class="card-preview" id="card-preview"></div>
+        <label class="field">
+          <span>Kart adı *</span>
+          <input name="name" required maxlength="40" placeholder="Örn. Maaş kartı, İş kartı">
+        </label>
+        <div class="field-row">
+          <label class="field">
+            <span>Son 4 hane</span>
+            <input name="last4" inputmode="numeric" pattern="\d{4}" placeholder="1234" autocomplete="off" title="Kartın son 4 hanesi">
+          </label>
+          <label class="field">
+            <span>Kart türü</span>
+            <select name="brand">
+              <option>Visa</option>
+              <option>Mastercard</option>
+              <option>Troy</option>
+              <option>American Express</option>
+              <option>Banka kartı</option>
+              <option>Diğer</option>
+            </select>
+          </label>
+        </div>
+        <div class="field-row">
+          <label class="field">
+            <span>Banka</span>
+            <input name="bank" maxlength="40" placeholder="Örn. Garanti">
+          </label>
+          <label class="field">
+            <span>Son kullanma (AA/YY)</span>
+            <input name="expiry" inputmode="numeric" maxlength="5" placeholder="08/28" pattern="(0[1-9]|1[0-2])/\d{2}" autocomplete="off">
+          </label>
+        </div>
+        <div class="field">
+          <span>Renk</span>
+          <div class="swatches" id="card-swatches"></div>
+        </div>
+      </div>
+      <footer class="sheet-foot">
+        <button type="button" class="btn btn-danger" id="card-delete-btn" hidden>Sil</button>
         <span class="spacer"></span>
         <button type="button" class="btn btn-ghost" data-close>Vazgeç</button>
         <button type="submit" class="btn btn-primary">Kaydet</button>

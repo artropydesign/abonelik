@@ -11,6 +11,8 @@
   --warn: #b45309;
   --warn-soft: #fdf0dc;
   --danger: #b42318;
+  --trial: #6d28d9;
+  --trial-soft: #efe7fd;
   --radius: 14px;
   --shadow: 0 1px 2px rgba(28, 31, 26, .06), 0 8px 24px rgba(28, 31, 26, .06);
   --nav-w: 232px;
@@ -32,6 +34,8 @@
   --warn: #f0a94b;
   --warn-soft: #3a2a14;
   --danger: #f27a6e;
+  --trial: #c4a6ff;
+  --trial-soft: #2c2140;
   --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 8px 24px rgba(0, 0, 0, .25);
   color-scheme: dark;
 }
@@ -73,7 +77,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
   padding-bottom: env(safe-area-inset-bottom);
 }
 .nav .brand, .nav .nav-add { display: none; }
-.tabs { display: grid; grid-template-columns: repeat(4, 1fr); }
+.tabs { display: grid; grid-template-columns: repeat(5, 1fr); }
 .tab {
   background: none;
   border: 0;
@@ -263,7 +267,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
   text-shadow: 0 1px 1px rgba(0,0,0,.2);
 }
 .sub-name { font-weight: 600; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.sub-meta { font-size: .8rem; color: var(--ink-2); }
+.sub-meta { display: block; font-size: .8rem; color: var(--ink-2); }
+.sub-email { overflow-wrap: anywhere; }
 .sub-price { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
 .sub-price small { display: block; font-weight: 500; font-size: .75rem; color: var(--ink-2); }
 .pill { font-size: .68rem; font-weight: 600; padding: 2px 8px; border-radius: 99px; background: var(--surface-2); color: var(--ink-2); }
@@ -382,6 +387,55 @@ button, input, select, textarea { font: inherit; color: inherit; }
 }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
 @media (min-width: 860px) { .toast { bottom: 32px; left: calc(50% + var(--nav-w) / 2); } }
+
+/* ---------- Trials ---------- */
+.trials { margin-top: 14px; border-color: color-mix(in srgb, #7c3aed 35%, var(--line)); }
+.date-chip.trial { background: var(--trial-soft); color: var(--trial); }
+.date-chip.trial span { color: var(--trial); }
+.pill.trial { background: var(--trial-soft); color: var(--trial); }
+.pill.danger { background: color-mix(in srgb, var(--danger) 14%, transparent); color: var(--danger); }
+.trial-box { display: grid; gap: 10px; padding: 12px; border-radius: 12px; background: var(--surface-2); }
+.view-sub { margin: 4px 0 0; font-size: .85rem; }
+
+/* ---------- Cards (payment) ---------- */
+.card-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
+.pay-card {
+  position: relative;
+  aspect-ratio: 1.586;
+  border-radius: 16px;
+  padding: 18px;
+  color: #fff;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  overflow: hidden;
+  box-shadow: 0 10px 24px rgba(0,0,0,.18);
+  text-shadow: 0 1px 1px rgba(0,0,0,.2);
+  border: 0;
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+}
+.pay-card::after {
+  content: "";
+  position: absolute;
+  width: 70%; aspect-ratio: 1;
+  right: -20%; top: -35%;
+  border-radius: 50%;
+  background: rgba(255,255,255,.12);
+  pointer-events: none;
+}
+.pay-card .pc-top { display: flex; justify-content: space-between; align-items: start; gap: 8px; }
+.pay-card .pc-name { font-weight: 700; font-size: 1.05rem; }
+.pay-card .pc-bank { font-size: .8rem; opacity: .85; }
+.pay-card .pc-brand { font-size: .78rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; opacity: .9; }
+.pay-card .pc-num { font-family: var(--mono); font-size: 1.05rem; letter-spacing: .12em; }
+.pay-card .pc-bottom { display: flex; justify-content: space-between; align-items: end; font-size: .8rem; gap: 8px; }
+.pay-card .pc-bottom b { display: block; font-size: 1rem; }
+.pay-card .pc-warn { background: rgba(0,0,0,.35); border-radius: 99px; padding: 2px 8px; font-size: .7rem; font-weight: 600; }
+.card-preview .pay-card { cursor: default; max-width: 340px; margin: 0 auto; }
+.card-subs { margin: 8px 4px 0; font-size: .8rem; color: var(--ink-2); }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }

@@ -13,6 +13,12 @@ Kurulum, derleme veya sunucu tarafı gerekmez; veriler yalnızca cihazınızda (
 - Haftalık, aylık, 3 aylık, 6 aylık, yıllık periyotlar (ay sonu tarihleri doğru işlenir: 31 Ocak → 28 Şubat → 31 Mart)
 - Çoklu para birimi (TRY, USD, EUR, GBP) — toplamlar para birimine göre ayrı gösterilir
 - Aboneliği silmeden **durdurma** (toplamlara dahil edilmez)
+- **Kayıtlı kartlar:** takma ad, son 4 hane, tür, banka, son kullanma tarihi. Her kartta kaç abonelik olduğu ve aylık
+  yükü görünür; süresi dolan/yaklaşan kartlar ve süresi dolmuş karttan çekilecek ödemeler uyarılır.
+  Güvenlik için **tam kart numarası ve CVV istenmez/saklanmaz** (yapıştırılırsa yalnızca son 4 hane alınır).
+- Abonelik başına **hesap e-postası**
+- **Deneme sürümü** işaretleme: deneme bitiş tarihi, Özet'te “Deneme sürümleri” listesi, listede filtre ve
+  bitişe yaklaşınca bildirim (ilk ücretli ödeme tarihi otomatik olarak deneme bitişine ayarlanır)
 - Açık / koyu tema, tarayıcı **bildirimleri** ile hatırlatma (uygulama açıldığında, günde bir kez)
 - **JSON / CSV dışa aktarma**, JSON içe aktarma (cihazlar arası taşıma için)
 - **Ana ekrana eklenebilir** ve **çevrimdışı** çalışır (service worker)
