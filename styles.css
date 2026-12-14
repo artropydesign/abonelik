@@ -292,6 +292,17 @@ button, input, select, textarea { font: inherit; color: inherit; }
   overflow: hidden;
 }
 .cal-day.out { background: transparent; }
+.cal-day[data-date] { cursor: pointer; position: relative; transition: background .12s; }
+.cal-day[data-date]:hover { background: var(--accent-soft); }
+.cal-day[data-date]:hover::after {
+  content: "+";
+  position: absolute;
+  top: 2px; right: 7px;
+  font-weight: 700;
+  font-size: 1rem;
+  color: var(--accent);
+}
+.cal-day:focus-visible { outline: 2px dashed var(--accent); outline-offset: 1px; }
 .cal-day.today { outline: 2px solid var(--accent); }
 .cal-day .d { font-weight: 600; color: var(--ink-2); }
 .cal-ev {

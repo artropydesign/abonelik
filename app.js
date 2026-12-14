@@ -362,7 +362,7 @@
       const d = new Date(y, m, 1 - offset + i);
       const iso = toISO(d);
       const evs = events[iso] || [];
-      html += `<div class="cal-day ${d.getMonth() !== m ? 'out' : ''} ${iso === tISO ? 'today' : ''}">
+      html += `<div class="cal-day ${d.getMonth() !== m ? 'out' : ''} ${iso === tISO ? 'today' : ''}" data-date="${iso}" role="button" tabindex="0" aria-label="${dateFmt.format(d)}: abonelik ekle${evs.length ? ` (${evs.length} ödeme)` : ''}">
         <span class="d">${d.getDate()}</span>
         <span class="evs">${evs.map((s) => `<button class="cal-ev" style="background:${s.color}" data-edit="${esc(s.id)}" title="${esc(s.name)} · ${money(s.price, s.currency)}">${esc(s.name)}</button>`).join('')}</span>
       </div>`;
@@ -553,7 +553,7 @@
   // Deneme bitince ilk ücretli ödeme alınır: başlangıç tarihini buna eşitle
   form.elements.trialEnd.addEventListener('change', (e) => { if (e.target.value) form.elements.startDate.value = e.target.value; });
 
-  function openForm(id = null) {
+  function openForm(id = null, preset = {}) {
     editingId = id;
     const s = id ? state.subs.find((x) => x.id === id) : null;
     form.reset();
@@ -566,7 +566,7 @@
     f.price.value = s ? s.price : '';
     f.currency.value = s?.currency ?? state.settings.currency;
     f.cycle.value = s?.cycle ?? 'monthly';
-    f.startDate.value = s?.startDate ?? toISO(today());
+    f.startDate.value = s?.startDate ?? preset.startDate ?? toISO(today());
     f.category.value = s?.category ?? '';
     fillCardSelect(s?.cardId ?? (state.cards.length === 1 ? state.cards[0].id : ''));
     f.email.value = s?.email ?? '';
@@ -653,10 +653,20 @@
     if (ec) return openCardForm(ec.dataset.editCard);
     const ed = e.target.closest('[data-edit]');
     if (ed) return openForm(ed.dataset.edit);
+    // Takvimde boş bir yere/güne tıklama: o tarihle yeni abonelik
+    const day = e.target.closest('.cal-day[data-date]');
+    if (day) return openForm(null, { startDate: day.dataset.date });
     const tab = e.target.closest('.tab');
     if (tab) location.hash = tab.dataset.view;
   });
   window.addEventListener('hashchange', showView);
+  $('#cal-grid').addEventListener('keydown', (e) => {
+    const day = e.target.closest?.('.cal-day[data-date]');
+    if (day && e.target === day && (e.key === 'Enter' || e.key === ' ')) {
+      e.preventDefault();
+      openForm(null, { startDate: day.dataset.date });
+    }
+  });
   ['#search', '#filter-category', '#filter-status', '#sort'].forEach((s) => $(s).addEventListener('input', renderList));
 
   $('#cal-prev').addEventListener('click', () => { calMonth = new Date(calMonth.getFullYear(), calMonth.getMonth() - 1, 1); renderCalendar(); });
