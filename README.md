@@ -9,7 +9,7 @@ Kurulum, derleme veya sunucu tarafı gerekmez; veriler yalnızca cihazınızda (
 - **Yaklaşan ödemeler** (30 gün) — ayarlanabilir gün eşiğinin altındakiler vurgulanır
 - **Kategoriye göre** aylık harcama dağılımı
 - **Abonelik listesi:** arama, kategori/durum filtresi, sıralama
-- **Takvim:** aylık görünümde ödeme günleri ve o ayın toplamı; herhangi bir güne tıklayınca o tarihle yeni abonelik eklenir
+- **Takvim:** aylık görünümde ödeme günleri ve o ayın toplamı; ödemesi olan güne tıklayınca ödeme ayrıntıları (kart, e-posta, kaçıncı ödeme, bugüne kadar ödenen, sonraki ödemeler), boş güne tıklayınca o tarihle yeni abonelik
 - Haftalık, aylık, 3 aylık, 6 aylık, yıllık periyotlar (ay sonu tarihleri doğru işlenir: 31 Ocak → 28 Şubat → 31 Mart)
 - Çoklu para birimi (TRY, USD, EUR, GBP) — toplamlar para birimine göre ayrı gösterilir
 - Aboneliği silmeden **durdurma** (toplamlara dahil edilmez)

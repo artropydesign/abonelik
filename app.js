@@ -215,6 +215,7 @@
   }
 
   function render() {
+    if (typeof dayDialog !== 'undefined' && dayDialog.open) renderDay();
     const v = currentView();
     if (v === 'dashboard') renderDashboard();
     if (v === 'list') renderList();
@@ -362,14 +363,91 @@
       const d = new Date(y, m, 1 - offset + i);
       const iso = toISO(d);
       const evs = events[iso] || [];
-      html += `<div class="cal-day ${d.getMonth() !== m ? 'out' : ''} ${iso === tISO ? 'today' : ''}" data-date="${iso}" role="button" tabindex="0" aria-label="${dateFmt.format(d)}: abonelik ekle${evs.length ? ` (${evs.length} ödeme)` : ''}">
+      html += `<div class="cal-day ${d.getMonth() !== m ? 'out' : ''} ${iso === tISO ? 'today' : ''}" data-date="${iso}" role="button" tabindex="0" aria-label="${dateFmt.format(d)}: ${evs.length ? `${evs.length} ödeme, ayrıntıları göster` : 'abonelik ekle'}">
         <span class="d">${d.getDate()}</span>
-        <span class="evs">${evs.map((s) => `<button class="cal-ev" style="background:${s.color}" data-edit="${esc(s.id)}" title="${esc(s.name)} · ${money(s.price, s.currency)}">${esc(s.name)}</button>`).join('')}</span>
+        <span class="evs">${evs.map((s) => `<span class="cal-ev" style="background:${s.color}">${esc(s.name)}</span>`).join('')}</span>
       </div>`;
     }
     $('#cal-grid').innerHTML = html;
     $('#cal-total').textContent = `Bu ayki ödemeler: ${moneyMulti(totals)}`;
   }
+
+  /* ---- Day detail ---- */
+  const dayDialog = $('#day-dialog');
+  let dayISO = null;
+  const subsOnDate = (d) => activeSubs().filter((s) => occurrences(s, d, d).length);
+
+  /** anchor'dan upTo'ya (dahil) kadar kaç ödeme günü geçti. */
+  function paymentCount(s, upTo) {
+    const anchor = parseISO(s.startDate);
+    let k = 0;
+    while (addCycles(anchor, s.cycle, k) <= upTo && k < 10000) k++;
+    return k;
+  }
+
+  function openDayOrAdd(iso) {
+    if (subsOnDate(parseISO(iso)).length) openDay(iso);
+    else openForm(null, { startDate: iso });
+  }
+
+  function renderDay() {
+    const d = parseISO(dayISO);
+    const t = today();
+    const n = daysBetween(t, d);
+    const subs = subsOnDate(d).sort((a, b) => monthlyOf(b) - monthlyOf(a));
+    $('#day-title').textContent = dateFmtLong.format(d);
+    $('#day-sub').textContent = subs.length
+      ? `${subs.length} ödeme · ${n < 0 ? `${-n} gün önce` : relDays(n).toLocaleLowerCase('tr-TR')}`
+      : 'Bu tarihte ödeme yok';
+    $('#day-list').innerHTML = subs.length ? subs.map((s) => {
+      const c = CYCLES[s.cycle];
+      const tr = trialInfo(s, t);
+      const pay = payLabel(s);
+      const nth = paymentCount(s, d);
+      const paidCount = paymentCount(s, t); // bugünkü ödeme dahil
+      const paidTotal = paidCount * s.price;
+      const nexts = [];
+      let nd = d;
+      for (let i = 0; i < 3; i++) { nd = nextDue(s, new Date(nd.getFullYear(), nd.getMonth(), nd.getDate() + 1)); nexts.push(nd); }
+      const status = n < 0 ? '<span class="pill ok">Ödendi</span>'
+        : n === 0 ? '<span class="pill warn">Bugün</span>'
+        : `<span class="pill ${n <= state.settings.days ? 'warn' : ''}">${relDays(n)}</span>`;
+      const firstAfterTrial = s.trial && s.trialEnd === dayISO;
+      return `<li class="day-item">
+        <div class="day-item-head">
+          <span class="avatar" style="background:${s.color}">${initial(s.name)}</span>
+          <div>
+            <div class="sub-name">${esc(s.name)}</div>
+            <div class="day-pills">${status}${firstAfterTrial ? '<span class="pill trial">Denemeden sonraki ilk ödeme</span>' : tr ? `<span class="pill trial">${tr.n === 0 ? 'Deneme bugün bitiyor' : `Deneme · ${tr.n} gün`}</span>` : ''}${cardExpiresBefore(s, d) ? '<span class="pill danger">Kartın süresi dolmuş</span>' : ''}</div>
+          </div>
+          <div class="sub-price">${money(s.price, s.currency)}<small>/ ${c.short}</small></div>
+        </div>
+        <dl class="day-facts">
+          <div><dt>Ödeme kartı</dt><dd>${pay ? esc(pay) : '—'}</dd></div>
+          <div><dt>Hesap e-postası</dt><dd>${s.email ? esc(s.email) : '—'}</dd></div>
+          <div><dt>Kategori · periyot</dt><dd>${esc(s.category)} · ${c.label}</dd></div>
+          <div><dt>Kaçıncı ödeme</dt><dd>${nth}. ödeme</dd></div>
+          <div><dt>Bugüne kadar ödenen</dt><dd>${money(paidTotal, s.currency)} <span class="muted">(${paidCount} ödeme)</span></dd></div>
+          <div><dt>Aylık karşılığı</dt><dd>${money(monthlyOf(s), s.currency)}</dd></div>
+        </dl>
+        <div class="day-next">Sonraki ödemeler: ${nexts.map((x) => `<b>${dateFmt.format(x)}</b>`).join(' · ')}</div>
+        ${s.notes ? `<p class="day-notes">${esc(s.notes)}</p>` : ''}
+        <div class="day-item-foot">
+          <span class="muted" style="font-size:.78rem">İlk ödeme: ${dateFmt.format(parseISO(s.startDate))} ${parseISO(s.startDate).getFullYear()}</span>
+          <button type="button" class="btn btn-ghost" data-edit="${esc(s.id)}">Düzenle</button>
+        </div>
+      </li>`;
+    }).join('') : '<li class="empty">Bu tarihte ödeme kalmadı.</li>';
+    $('#day-total').innerHTML = subs.length ? `${moneyMulti(sumBy(subs, (s) => s.price))}<small>günün toplamı</small>` : '';
+  }
+
+  function openDay(iso) {
+    dayISO = iso;
+    renderDay();
+    if (!dayDialog.open) dayDialog.showModal();
+    $('#day-list').parentElement.scrollTop = 0;
+  }
+  $('#day-add').addEventListener('click', () => openForm(null, { startDate: dayISO }));
 
   /* ---- Cards ---- */
   function payCardHTML(c, extra = '') {
@@ -639,7 +717,7 @@
     chosenColor = b.dataset.color;
     renderSwatches();
   });
-  for (const d of [dialog, cardDialog]) {
+  for (const d of [dialog, cardDialog, dayDialog]) {
     $$('[data-close]', d).forEach((b) => b.addEventListener('click', () => d.close()));
     d.addEventListener('click', (e) => { if (e.target === d) d.close(); }); // arka plana tıklama
   }
@@ -655,7 +733,7 @@
     if (ed) return openForm(ed.dataset.edit);
     // Takvimde boş bir yere/güne tıklama: o tarihle yeni abonelik
     const day = e.target.closest('.cal-day[data-date]');
-    if (day) return openForm(null, { startDate: day.dataset.date });
+    if (day) return openDayOrAdd(day.dataset.date);
     const tab = e.target.closest('.tab');
     if (tab) location.hash = tab.dataset.view;
   });
@@ -664,7 +742,7 @@
     const day = e.target.closest?.('.cal-day[data-date]');
     if (day && e.target === day && (e.key === 'Enter' || e.key === ' ')) {
       e.preventDefault();
-      openForm(null, { startDate: day.dataset.date });
+      openDayOrAdd(day.dataset.date);
     }
   });
   ['#search', '#filter-category', '#filter-status', '#sort'].forEach((s) => $(s).addEventListener('input', renderList));

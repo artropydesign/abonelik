@@ -260,6 +260,27 @@
     </form>
   </dialog>
 
+  <!-- GÜN AYRINTISI -->
+  <dialog id="day-dialog" class="sheet">
+    <div class="sheet-inner">
+      <header class="sheet-head">
+        <div>
+          <h2 id="day-title"></h2>
+          <p class="muted day-sub" id="day-sub"></p>
+        </div>
+        <button type="button" class="icon-btn" data-close aria-label="Kapat">✕</button>
+      </header>
+      <div class="sheet-body">
+        <ul class="day-list" id="day-list"></ul>
+      </div>
+      <footer class="sheet-foot">
+        <div class="day-total" id="day-total"></div>
+        <span class="spacer"></span>
+        <button type="button" class="btn btn-primary" id="day-add">+ Bu tarihe abonelik ekle</button>
+      </footer>
+    </div>
+  </dialog>
+
   <dialog id="card-dialog" class="sheet">
     <form id="card-form" method="dialog">
       <header class="sheet-head">
