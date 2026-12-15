@@ -75,7 +75,18 @@
       <!-- LİSTE -->
       <section class="view" id="view-list" hidden>
         <header class="view-head">
-          <h1>Abonelikler</h1>
+          <div>
+            <h1>Abonelikler</h1>
+            <p class="muted view-sub" id="list-summary"></p>
+          </div>
+          <div class="seg" role="group" aria-label="Görünüm">
+            <button type="button" data-listview="cards" aria-label="Kart görünümü" title="Kart görünümü">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h8v8H3zm10 0h8v8h-8zM3 13h8v8H3zm10 0h8v8h-8z"/></svg>
+            </button>
+            <button type="button" data-listview="list" aria-label="Liste görünümü" title="Liste görünümü">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h2v2H3zm4 0h14v2H7zM3 11h2v2H3zm4 0h14v2H7zm-4 6h2v2H3zm4 0h14v2H7z"/></svg>
+            </button>
+          </div>
         </header>
         <div class="toolbar">
           <input type="search" id="search" placeholder="Ara…" aria-label="Abonelik ara">

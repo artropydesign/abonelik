@@ -29,7 +29,7 @@
   const defaultState = () => ({
     subs: [],
     cards: [],
-    settings: { currency: 'TRY', days: 7, theme: 'system', lastNotified: '' },
+    settings: { currency: 'TRY', days: 7, theme: 'system', lastNotified: '', listView: 'cards' },
   });
 
   function load() {
@@ -42,11 +42,16 @@
           settings: { ...defaultState().settings, ...raw.settings },
         };
       }
-    } catch (_) { /* bozuk veri: sıfırdan başla */ }
+    } catch (err) {
+      // Okunamayan veriyi kaybetme: üzerine yazılmadan önce yedekle
+      console.error('Kayıtlı veri okunamadı, yedeklendi:', err);
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) localStorage.setItem(`${STORAGE_KEY}.backup-${Date.now()}`, raw);
+      } catch (_) { /* depolama dolu olabilir */ }
+    }
     return defaultState();
   }
-  const state = load();
-  const save = () => localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
 
   function normalizeSub(s) {
     if (!s || typeof s !== 'object' || !s.name) return null;
@@ -87,6 +92,10 @@
   }
 
   const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
+
+  // Not: load() yukarıdaki tüm yardımcılar (CARD_BRANDS, uid…) tanımlandıktan SONRA çağrılmalı.
+  const state = load();
+  const save = () => localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
 
   /* ---------------- Dates ---------------- */
   function today() { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate()); }
@@ -314,25 +323,59 @@
     };
     withNext.sort(sorters[sort]);
 
-    $('#sub-list').innerHTML = !state.subs.length
-      ? `<li>${emptyState('Takip etmek istediğiniz ilk aboneliği ekleyin.')}</li>`
-      : !withNext.length
-        ? '<li class="empty">Filtreye uyan abonelik yok.</li>'
-        : withNext.map(({ s, d }) => {
+    const mode = state.settings.listView === 'list' ? 'list' : 'cards';
+    $$('[data-listview]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.listview === mode)));
+    const ul = $('#sub-list');
+    ul.className = `sub-list mode-${mode}`;
+    const shownActive = withNext.filter(({ s }) => s.active).map(({ s }) => s);
+    $('#list-summary').textContent = state.subs.length
+      ? `${withNext.length} abonelik · aylık ${moneyMulti(sumBy(shownActive, monthlyOf))}`
+      : '';
+
+    const pillsOf = (s, n, tr, expired) => `${s.active ? '' : '<span class="pill">Durduruldu</span>'}${tr ? `<span class="pill trial">Deneme · ${tr.n === 0 ? 'bugün bitiyor' : `${tr.n} gün`}</span>` : ''}${s.active && n <= state.settings.days && !tr ? `<span class="pill warn">${relDays(n)}</span>` : ''}${expired ? '<span class="pill danger">Kartın süresi dolmuş</span>' : ''}`;
+
+    if (!state.subs.length) { ul.innerHTML = `<li>${emptyState('Takip etmek istediğiniz ilk aboneliği ekleyin.')}</li>`; return; }
+    if (!withNext.length) { ul.innerHTML = '<li class="empty">Filtreye uyan abonelik yok.</li>'; return; }
+
+    if (mode === 'list') {
+      ul.innerHTML = `<li class="row-head" aria-hidden="true"><span>Abonelik</span><span>Kategori</span><span>Ödeme kartı</span><span>Sonraki ödeme</span><span class="r">Tutar</span></li>` +
+        withNext.map(({ s, d }) => {
           const n = daysBetween(t, d);
-          const soon = s.active && n <= state.settings.days;
           const c = CYCLES[s.cycle];
           const tr = trialInfo(s, t);
           const pay = payLabel(s);
           const expired = s.active && cardExpiresBefore(s, d);
-          return `<li><button class="sub ${s.active ? '' : 'paused'}" data-edit="${esc(s.id)}">
-            <span class="avatar" style="background:${s.color}">${initial(s.name)}</span>
-            <span>
-              <span class="sub-name">${esc(s.name)}${s.active ? '' : '<span class="pill">Durduruldu</span>'}${tr ? `<span class="pill trial">Deneme · ${tr.n === 0 ? 'bugün bitiyor' : `${tr.n} gün`}</span>` : ''}${soon && !tr ? `<span class="pill warn">${relDays(n)}</span>` : ''}${expired ? '<span class="pill danger">Kartın süresi dolmuş</span>' : ''}</span>
-              <span class="sub-meta">${esc(s.category)} · ${s.active ? `${tr ? 'İlk ödeme' : 'Sonraki'}: ${dateFmt.format(d)}` : c.label}${pay ? ` · ${esc(pay)}` : ''}</span>
-              ${s.email ? `<span class="sub-meta sub-email">${esc(s.email)}</span>` : ''}
+          return `<li><button class="lrow ${s.active ? '' : 'paused'}" data-edit="${esc(s.id)}">
+            <span class="row-name"><i class="dot" style="background:${s.color}"></i><span><b>${esc(s.name)}</b>${s.email ? `<small>${esc(s.email)}</small>` : ''}</span>${pillsOf(s, n, tr, expired)}</span>
+            <span class="row-cat">${esc(s.category)}</span>
+            <span class="row-pay">${pay ? esc(pay) : '<span class="muted">—</span>'}</span>
+            <span class="row-next">${s.active ? `${dateFmt.format(d)}<small>${tr ? 'ilk ödeme' : relDays(n).toLocaleLowerCase('tr-TR')}</small>` : `<span class="muted">${c.label}</span>`}</span>
+            <span class="row-price r">${money(s.price, s.currency)}<small>/ ${c.short}</small></span>
+          </button></li>`;
+        }).join('');
+      return;
+    }
+
+    ul.innerHTML = withNext.map(({ s, d }) => {
+          const n = daysBetween(t, d);
+          const c = CYCLES[s.cycle];
+          const tr = trialInfo(s, t);
+          const pay = payLabel(s);
+          const expired = s.active && cardExpiresBefore(s, d);
+          return `<li><button class="tile ${s.active ? '' : 'paused'}" data-edit="${esc(s.id)}" style="--c:${s.color}">
+            <span class="tile-top">
+              <span class="avatar" style="background:${s.color}">${initial(s.name)}</span>
+              <span class="tile-pills">${pillsOf(s, n, tr, expired)}</span>
             </span>
-            <span class="sub-price">${money(s.price, s.currency)}<small>/ ${c.short}${s.cycle !== 'monthly' ? ` · ${money(monthlyOf(s), s.currency)}/ay` : ''}</small></span>
+            <span class="tile-name">${esc(s.name)}</span>
+            <span class="tile-cat">${esc(s.category)} · ${c.label}</span>
+            <span class="tile-price">${money(s.price, s.currency)}<small>/ ${c.short}</small></span>
+            ${s.cycle !== 'monthly' ? `<span class="tile-monthly">${money(monthlyOf(s), s.currency)} / ay</span>` : ''}
+            <span class="tile-facts">
+              <span><small>${tr ? 'İlk ödeme' : 'Sonraki ödeme'}</small>${s.active ? `${dateFmt.format(d)} · ${relDays(n).toLocaleLowerCase('tr-TR')}` : 'Durduruldu'}</span>
+              <span><small>Kart</small>${pay ? esc(pay) : '—'}</span>
+              ${s.email ? `<span class="tile-email"><small>E-posta</small>${esc(s.email)}</span>` : ''}
+            </span>
           </button></li>`;
         }).join('');
   }
@@ -746,6 +789,11 @@
     }
   });
   ['#search', '#filter-category', '#filter-status', '#sort'].forEach((s) => $(s).addEventListener('input', renderList));
+  $$('[data-listview]').forEach((b) => b.addEventListener('click', () => {
+    state.settings.listView = b.dataset.listview;
+    save();
+    renderList();
+  }));
 
   $('#cal-prev').addEventListener('click', () => { calMonth = new Date(calMonth.getFullYear(), calMonth.getMonth() - 1, 1); renderCalendar(); });
   $('#cal-next').addEventListener('click', () => { calMonth = new Date(calMonth.getFullYear(), calMonth.getMonth() + 1, 1); renderCalendar(); });
